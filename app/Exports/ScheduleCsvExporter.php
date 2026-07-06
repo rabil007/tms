@@ -23,26 +23,26 @@ class ScheduleCsvExporter
             fprintf($handle, "\xEF\xBB\xBF");
 
             fputcsv($handle, [
-                'ID',
-                'Crew Count',
-                'Crew Names',
-                'Crew Contacts',
                 'Date',
-                'Pick Up Time',
+                'Crew Name',
                 'Project',
-                'Pick Up Location',
-                'Drop Off Location',
-                'Status',
+                'Destination From',
+                'Destination To',
+                'Time',
                 'Remarks',
-                'Created By',
-                'Created At',
+                'Charge (Waiting Charge)',
+                'Charge (DARB and SALIK)',
+                'Charge (Parking)',
+                'Amount',
             ]);
 
             $query
-                ->with(['project:id,title', 'createdBy:id,name', 'crewMembers'])
+                ->with(['project:id,title', 'crewMembers'])
                 ->cursor()
                 ->each(function (Schedule $schedule) use ($handle): void {
-                    fputcsv($handle, $this->row($schedule));
+                    foreach ($this->rows($schedule) as $row) {
+                        fputcsv($handle, $row);
+                    }
                 });
 
             fclose($handle);
@@ -52,26 +52,48 @@ class ScheduleCsvExporter
     }
 
     /**
-     * @return list<int|string|null>
+     * @return list<list<string|null>>
      */
-    private function row(Schedule $schedule): array
+    private function rows(Schedule $schedule): array
     {
         $crewMembers = $schedule->crewMembers;
 
-        return [
-            $schedule->id,
-            $crewMembers->count(),
-            $crewMembers->pluck('name')->join('; '),
-            $crewMembers->pluck('crew_contact')->join('; '),
-            $schedule->scheduled_date->format('Y-m-d'),
-            $schedule->pick_up_time->format('H:i'),
-            $schedule->project?->title,
-            $schedule->pick_up_location,
-            $schedule->drop_off_location,
-            $schedule->status->value,
-            $schedule->remarks,
-            $schedule->createdBy?->name,
-            $schedule->created_at?->format('Y-m-d H:i'),
-        ];
+        if ($crewMembers->isEmpty()) {
+            return [
+                [
+                    $schedule->scheduled_date->format('d-m-Y'),
+                    null,
+                    $schedule->project?->title,
+                    $schedule->pick_up_location,
+                    $schedule->drop_off_location,
+                    $schedule->pick_up_time->format('h:i A'),
+                    $schedule->remarks,
+                    null,
+                    null,
+                    null,
+                    null,
+                ],
+            ];
+        }
+
+        $rows = [];
+
+        foreach ($crewMembers as $crewMember) {
+            $rows[] = [
+                $schedule->scheduled_date->format('d-m-Y'),
+                $crewMember->name,
+                $schedule->project?->title,
+                $schedule->pick_up_location,
+                $schedule->drop_off_location,
+                $schedule->pick_up_time->format('h:i A'),
+                $schedule->remarks,
+                null,
+                null,
+                null,
+                null,
+            ];
+        }
+
+        return $rows;
     }
 }

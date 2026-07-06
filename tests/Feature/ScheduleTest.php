@@ -662,6 +662,7 @@ test('authenticated users can export schedules as csv', function () {
     $user = User::factory()->create();
     Schedule::factory()->withCrewName('Alpha Crew')->create([
         'scheduled_date' => '2026-07-15',
+        'pick_up_time' => '14:30:00',
         'pick_up_location' => 'Dubai Airport',
     ]);
 
@@ -674,9 +675,13 @@ test('authenticated users can export schedules as csv', function () {
 
     $content = $response->streamedContent();
 
-    expect($content)->toContain('Crew Count')
+    expect($content)->toContain('Crew Name')
+        ->and($content)->toContain('Destination From')
+        ->and($content)->toContain('Charge (DARB and SALIK)')
         ->and($content)->toContain('Alpha Crew')
-        ->and($content)->toContain('Dubai Airport');
+        ->and($content)->toContain('Dubai Airport')
+        ->and($content)->toContain('15-07-2026')
+        ->and($content)->toContain('02:30 PM');
 });
 
 test('schedules export respects active filters', function () {
@@ -696,18 +701,25 @@ test('schedules export respects active filters', function () {
         ->and($content)->not->toContain('Beta Crew');
 });
 
-test('schedules export includes multiple crew members', function () {
+test('schedules export splits multiple crew members into separate rows', function () {
     $user = User::factory()->create();
     Schedule::factory()->withCrewMembers([
         ['name' => 'John Smith', 'crew_contact' => '+971501234567'],
         ['name' => 'Jane Doe', 'crew_contact' => '+971509876543'],
-    ])->create();
+    ])->create([
+        'scheduled_date' => '2026-07-15',
+        'pick_up_location' => 'Dubai Airport',
+        'drop_off_location' => 'Abu Dhabi Port',
+    ]);
 
     $response = $this->actingAs($user)->get(route('schedules.export'));
 
     $content = $response->streamedContent();
 
-    expect($content)->toContain('John Smith; Jane Doe')
-        ->and($content)->toContain('+971501234567; +971509876543')
-        ->and($content)->toContain(',2,');
+    expect($content)->toContain('John Smith')
+        ->and($content)->toContain('Jane Doe')
+        ->and($content)->not->toContain('John Smith; Jane Doe');
+
+    $lines = array_filter(explode("\n", trim($content)));
+    expect($lines)->toHaveCount(3);
 });
