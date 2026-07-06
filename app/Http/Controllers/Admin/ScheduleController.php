@@ -84,18 +84,13 @@ class ScheduleController extends Controller
      */
     public function export(Request $request, ScheduleCsvExporter $exporter): StreamedResponse
     {
-        $sort = in_array($request->input('sort'), self::SORTABLE_COLUMNS, true)
-            ? $request->input('sort')
-            : 'created_at';
-
-        $dir = $this->sortDirection($request);
-
         $filename = 'schedules-'.now()->format('Y-m-d-His').'.csv';
 
-        return $exporter->download(
-            $this->filteredSchedulesQuery($request, $sort, $dir),
-            $filename,
-        );
+        $query = $this->filteredSchedulesQuery($request, 'scheduled_date', 'asc')
+            ->orderBy('pick_up_time', 'asc')
+            ->orderBy('id', 'asc');
+
+        return $exporter->download($query, $filename);
     }
 
     /**

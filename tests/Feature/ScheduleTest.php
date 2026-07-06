@@ -723,3 +723,26 @@ test('schedules export splits multiple crew members into separate rows', functio
     $lines = array_filter(explode("\n", trim($content)));
     expect($lines)->toHaveCount(3);
 });
+
+test('schedules export orders data chronologically with oldest on top', function () {
+    $user = User::factory()->create();
+    Schedule::factory()->withCrewName('Newest Crew')->create([
+        'scheduled_date' => '2026-07-25',
+        'pick_up_time' => '10:00:00',
+    ]);
+    Schedule::factory()->withCrewName('Oldest Morning Crew')->create([
+        'scheduled_date' => '2026-07-05',
+        'pick_up_time' => '08:00:00',
+    ]);
+    Schedule::factory()->withCrewName('Oldest Evening Crew')->create([
+        'scheduled_date' => '2026-07-05',
+        'pick_up_time' => '18:00:00',
+    ]);
+
+    $response = $this->actingAs($user)->get(route('schedules.export'));
+
+    $content = $response->streamedContent();
+
+    expect(strpos($content, 'Oldest Morning Crew'))->toBeLessThan(strpos($content, 'Oldest Evening Crew'))
+        ->and(strpos($content, 'Oldest Evening Crew'))->toBeLessThan(strpos($content, 'Newest Crew'));
+});
