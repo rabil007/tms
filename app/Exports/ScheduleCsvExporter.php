@@ -58,17 +58,13 @@ class ScheduleCsvExporter
     {
         $crewMembers = $schedule->crewMembers;
 
-        $pickUpTime = $schedule->pick_up_time;
-
         return [
             $schedule->id,
             $crewMembers->count(),
             $crewMembers->pluck('name')->join('; '),
             $crewMembers->pluck('crew_contact')->join('; '),
             $schedule->scheduled_date->format('Y-m-d'),
-            $pickUpTime instanceof \DateTimeInterface
-                ? $pickUpTime->format('H:i')
-                : substr((string) $pickUpTime, 0, 5),
+            $schedule->pick_up_time->format('H:i'),
             $schedule->project?->title,
             $schedule->pick_up_location,
             $schedule->drop_off_location,

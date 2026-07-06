@@ -57,7 +57,7 @@ class ScheduleController extends Controller
             ? $request->input('sort')
             : 'created_at';
 
-        $dir = $request->input('dir', 'desc') === 'asc' ? 'asc' : 'desc';
+        $dir = $this->sortDirection($request);
 
         $schedules = $this->filteredSchedulesQuery($request, $sort, $dir)
             ->paginate($request->integer('per_page', 15))
@@ -88,7 +88,7 @@ class ScheduleController extends Controller
             ? $request->input('sort')
             : 'created_at';
 
-        $dir = $request->input('dir', 'desc') === 'asc' ? 'asc' : 'desc';
+        $dir = $this->sortDirection($request);
 
         $filename = 'schedules-'.now()->format('Y-m-d-His').'.csv';
 
@@ -99,6 +99,7 @@ class ScheduleController extends Controller
     }
 
     /**
+     * @param  'asc'|'desc'  $dir
      * @return Builder<Schedule>
      */
     private function filteredSchedulesQuery(Request $request, string $sort, string $dir): Builder
@@ -154,6 +155,14 @@ class ScheduleController extends Controller
                 },
                 fn ($query) => $query->orderBy($sort, $dir),
             );
+    }
+
+    /**
+     * @return 'asc'|'desc'
+     */
+    private function sortDirection(Request $request): string
+    {
+        return $request->input('dir', 'desc') === 'asc' ? 'asc' : 'desc';
     }
 
     /**

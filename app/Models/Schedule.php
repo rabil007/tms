@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\Storage;
  * @property int $project_id
  * @property string $pick_up_location
  * @property string $drop_off_location
- * @property string $pick_up_time
+ * @property Carbon $pick_up_time
  * @property string|null $remarks
  * @property string|null $attachment_path
  * @property string|null $attachment_name
@@ -86,7 +86,9 @@ class Schedule extends Model
 
     public function getCrewContactAttribute(): string
     {
-        return $this->resolveCrewMembers()->first()?->crew_contact ?? '';
+        $member = $this->resolveCrewMembers()->first();
+
+        return $member === null ? '' : $member->crew_contact;
     }
 
     /**
