@@ -61,6 +61,14 @@ export function formatCrewNamesShort(
     return `${members[0].name} +${members.length - 1}`;
 }
 
+export function formatCrewCountLabel(count: number): string {
+    if (count <= 0) {
+        return '0 crew';
+    }
+
+    return count === 1 ? '1 crew' : `${count} crew`;
+}
+
 export function scheduleStatusLabel(status: ScheduleStatus): string {
     return status === 'pending' ? 'Pending' : 'Completed';
 }

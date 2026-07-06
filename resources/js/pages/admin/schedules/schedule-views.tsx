@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 import {
     canUserModifySchedule,
     formatCreatedAt,
+    formatCrewCountLabel,
     formatCrewNamesShort,
     formatPickUpTime,
     formatScheduleDate,
@@ -17,6 +18,7 @@ import {
     SCHEDULE_ROUTES,
 } from '@/pages/admin/schedules/schedule-format';
 import type {
+    ScheduleCrewMember,
     ScheduleRow,
     ScheduleStatus,
 } from '@/pages/admin/schedules/schedule-format';
@@ -24,6 +26,7 @@ import type {
 export {
     canUserModifySchedule,
     formatCreatedAt,
+    formatCrewCountLabel,
     formatCrewNames,
     formatCrewNamesShort,
     formatPickUpTime,
@@ -53,6 +56,26 @@ export function ScheduleStatusBadge({
             )}
         >
             {scheduleStatusLabel(status)}
+        </Badge>
+    );
+}
+
+export function CrewCountBadge({
+    members,
+    className,
+}: {
+    members: Pick<ScheduleCrewMember, 'name'>[];
+    className?: string;
+}) {
+    return (
+        <Badge
+            variant="outline"
+            className={cn(
+                'shrink-0 rounded-md border-primary/20 bg-primary/5 text-[11px] font-semibold text-primary tabular-nums',
+                className,
+            )}
+        >
+            {formatCrewCountLabel(members.length)}
         </Badge>
     );
 }
@@ -181,9 +204,12 @@ export function ScheduleListCards({
                     <div className="flex items-center gap-3.5">
                         <ScheduleIcon />
                         <div className="min-w-0 flex-1">
-                            <p className="truncate font-semibold text-foreground">
-                                {formatCrewNamesShort(schedule.crew_members)}
-                            </p>
+                            <div className="flex items-center gap-2">
+                                <p className="truncate font-semibold text-foreground">
+                                    {formatCrewNamesShort(schedule.crew_members)}
+                                </p>
+                                <CrewCountBadge members={schedule.crew_members} />
+                            </div>
                             <p className="mt-1 text-[13px] text-foreground/70">
                                 {formatScheduleDate(schedule.scheduled_date)} ·{' '}
                                 {formatPickUpTime(schedule.pick_up_time)}
@@ -269,9 +295,15 @@ export function ScheduleGridCards({
                         onToggleSelect={onToggleSelect}
                     />
                     <ScheduleIcon />
-                    <p className="mt-3 line-clamp-1 font-semibold text-foreground">
-                        {formatCrewNamesShort(schedule.crew_members)}
-                    </p>
+                    <div className="flex items-center gap-2">
+                        <p className="mt-3 line-clamp-1 font-semibold text-foreground">
+                            {formatCrewNamesShort(schedule.crew_members)}
+                        </p>
+                        <CrewCountBadge
+                            members={schedule.crew_members}
+                            className="mt-3"
+                        />
+                    </div>
                     <p className="mt-1 text-[13px] text-foreground/70">
                         {formatScheduleDate(schedule.scheduled_date)} ·{' '}
                         {formatPickUpTime(schedule.pick_up_time)}
