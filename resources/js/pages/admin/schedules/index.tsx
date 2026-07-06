@@ -650,16 +650,18 @@ export default function SchedulesIndex({
                     iconClassName="text-emerald-500"
                     right={
                         <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-                            <Button
-                                asChild
-                                variant="outline"
-                                className="h-11 w-full rounded-full border-border/60 bg-background/50 px-5 text-[14px] font-semibold sm:w-auto"
-                            >
-                                <a href={exportHref} download>
-                                    <FileSpreadsheet className="size-4" />
-                                    Export Excel
-                                </a>
-                            </Button>
+                            {isAdmin && (
+                                <Button
+                                    asChild
+                                    variant="outline"
+                                    className="h-11 w-full rounded-full border-border/60 bg-background/50 px-5 text-[14px] font-semibold sm:w-auto"
+                                >
+                                    <a href={exportHref} download>
+                                        <FileSpreadsheet className="size-4" />
+                                        Export Excel
+                                    </a>
+                                </Button>
+                            )}
                             <Button
                                 asChild
                                 className="h-11 w-full rounded-full px-5 shadow-lg shadow-primary/20 sm:w-auto"

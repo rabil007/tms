@@ -658,15 +658,15 @@ test('guests are redirected from schedules export', function () {
     $response->assertRedirect(route('login'));
 });
 
-test('authenticated users can export schedules as csv', function () {
-    $user = User::factory()->create();
+test('admin users can export schedules as csv', function () {
+    $admin = adminUser();
     Schedule::factory()->withCrewName('Alpha Crew')->create([
         'scheduled_date' => '2026-07-15',
         'pick_up_time' => '14:30:00',
         'pick_up_location' => 'Dubai Airport',
     ]);
 
-    $response = $this->actingAs($user)->get(route('schedules.export'));
+    $response = $this->actingAs($admin)->get(route('schedules.export'));
 
     $response
         ->assertOk()
@@ -684,12 +684,20 @@ test('authenticated users can export schedules as csv', function () {
         ->and($content)->toContain('02:30 PM');
 });
 
-test('schedules export respects active filters', function () {
+test('regular users cannot export schedules as csv', function () {
     $user = User::factory()->create();
+
+    $response = $this->actingAs($user)->get(route('schedules.export'));
+
+    $response->assertForbidden();
+});
+
+test('schedules export respects active filters', function () {
+    $admin = adminUser();
     Schedule::factory()->withCrewName('Alpha Crew')->create(['scheduled_date' => '2026-07-10']);
     Schedule::factory()->withCrewName('Beta Crew')->create(['scheduled_date' => '2026-06-01']);
 
-    $response = $this->actingAs($user)->get(route('schedules.export', [
+    $response = $this->actingAs($admin)->get(route('schedules.export', [
         'q' => 'Alpha',
     ]));
 
@@ -702,7 +710,7 @@ test('schedules export respects active filters', function () {
 });
 
 test('schedules export splits multiple crew members into separate rows', function () {
-    $user = User::factory()->create();
+    $admin = adminUser();
     Schedule::factory()->withCrewMembers([
         ['name' => 'John Smith', 'crew_contact' => '+971501234567'],
         ['name' => 'Jane Doe', 'crew_contact' => '+971509876543'],
@@ -712,7 +720,7 @@ test('schedules export splits multiple crew members into separate rows', functio
         'drop_off_location' => 'Abu Dhabi Port',
     ]);
 
-    $response = $this->actingAs($user)->get(route('schedules.export'));
+    $response = $this->actingAs($admin)->get(route('schedules.export'));
 
     $content = $response->streamedContent();
 
@@ -725,7 +733,7 @@ test('schedules export splits multiple crew members into separate rows', functio
 });
 
 test('schedules export orders data chronologically with oldest on top', function () {
-    $user = User::factory()->create();
+    $admin = adminUser();
     Schedule::factory()->withCrewName('Newest Crew')->create([
         'scheduled_date' => '2026-07-25',
         'pick_up_time' => '10:00:00',
@@ -739,7 +747,7 @@ test('schedules export orders data chronologically with oldest on top', function
         'pick_up_time' => '18:00:00',
     ]);
 
-    $response = $this->actingAs($user)->get(route('schedules.export'));
+    $response = $this->actingAs($admin)->get(route('schedules.export'));
 
     $content = $response->streamedContent();
 
