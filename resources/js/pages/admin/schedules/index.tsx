@@ -1,7 +1,7 @@
 import { Deferred, Head, Link, router, usePage } from '@inertiajs/react';
 import { getCoreRowModel, useReactTable } from '@tanstack/react-table';
 import type { ColumnDef, RowSelectionState } from '@tanstack/react-table';
-import { CalendarClock, Plus } from 'lucide-react';
+import { CalendarClock, FileSpreadsheet, Plus } from 'lucide-react';
 import React from 'react';
 import { GlassCard } from '@/components/layout/glass-card';
 import { ModulePageLayout } from '@/components/layout/module-page-layout';
@@ -581,6 +581,44 @@ export default function SchedulesIndex({
         onToggleSelect: toggleSelected,
     };
 
+    const exportHref = React.useMemo(() => {
+        const params = new URLSearchParams();
+
+        if (q) {
+            params.set('q', q);
+        }
+
+        if (sort) {
+            params.set('sort', sort);
+        }
+
+        if (dir) {
+            params.set('dir', dir);
+        }
+
+        if (indexFilters.projectId) {
+            params.set('project_id', indexFilters.projectId);
+        }
+
+        if (indexFilters.dateFrom) {
+            params.set('date_from', indexFilters.dateFrom);
+        }
+
+        if (indexFilters.dateTo) {
+            params.set('date_to', indexFilters.dateTo);
+        }
+
+        if (statusFilter) {
+            params.set('status', statusFilter);
+        }
+
+        const query = params.toString();
+
+        return query
+            ? `${SCHEDULE_ROUTES.export}?${query}`
+            : SCHEDULE_ROUTES.export;
+    }, [q, sort, dir, indexFilters, statusFilter]);
+
     return (
         <ModulePageLayout backHref="/dashboard" backLabel="Dashboard">
             <PullToRefresh
@@ -611,15 +649,27 @@ export default function SchedulesIndex({
                     iconWrapperClassName="bg-linear-to-br from-emerald-500/15 to-teal-600/15"
                     iconClassName="text-emerald-500"
                     right={
-                        <Button
-                            asChild
-                            className="h-11 w-full rounded-full px-5 shadow-lg shadow-primary/20 sm:w-auto"
-                        >
-                            <Link href={SCHEDULE_ROUTES.create} prefetch>
-                                <Plus className="size-4" />
-                                New Schedule
-                            </Link>
-                        </Button>
+                        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+                            <Button
+                                asChild
+                                variant="outline"
+                                className="h-11 w-full rounded-full border-border/60 bg-background/50 px-5 text-[14px] font-semibold sm:w-auto"
+                            >
+                                <a href={exportHref} download>
+                                    <FileSpreadsheet className="size-4" />
+                                    Export Excel
+                                </a>
+                            </Button>
+                            <Button
+                                asChild
+                                className="h-11 w-full rounded-full px-5 shadow-lg shadow-primary/20 sm:w-auto"
+                            >
+                                <Link href={SCHEDULE_ROUTES.create} prefetch>
+                                    <Plus className="size-4" />
+                                    New Schedule
+                                </Link>
+                            </Button>
+                        </div>
                     }
                     className="mb-6 sm:mb-8"
                 />

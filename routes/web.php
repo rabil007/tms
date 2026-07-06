@@ -25,6 +25,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::inertia('dashboard', 'dashboard')->name('dashboard');
     Route::get('overview', OverviewController::class)->name('overview');
 
+    Route::get('schedules/export', [ScheduleController::class, 'export'])->name('schedules.export');
     Route::resource('schedules', ScheduleController::class);
     Route::post('schedules/{schedule}/approve', [ScheduleController::class, 'approve'])
         ->middleware('admin')

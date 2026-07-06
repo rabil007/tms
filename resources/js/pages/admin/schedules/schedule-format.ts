@@ -1,5 +1,6 @@
 export const SCHEDULE_ROUTES = {
     index: '/schedules',
+    export: '/schedules/export',
     create: '/schedules/create',
     show: (id: number) => `/schedules/${id}`,
     edit: (id: number) => `/schedules/${id}/edit`,

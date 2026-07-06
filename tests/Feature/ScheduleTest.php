@@ -651,3 +651,63 @@ test('deleting a schedule removes its attachment from storage', function () {
     Storage::disk('public')->assertMissing($path);
     expect(Schedule::query()->find($schedule->id))->toBeNull();
 });
+
+test('guests are redirected from schedules export', function () {
+    $response = $this->get(route('schedules.export'));
+
+    $response->assertRedirect(route('login'));
+});
+
+test('authenticated users can export schedules as csv', function () {
+    $user = User::factory()->create();
+    Schedule::factory()->withCrewName('Alpha Crew')->create([
+        'scheduled_date' => '2026-07-15',
+        'pick_up_location' => 'Dubai Airport',
+    ]);
+
+    $response = $this->actingAs($user)->get(route('schedules.export'));
+
+    $response
+        ->assertOk()
+        ->assertDownload()
+        ->assertHeader('content-type', 'text/csv; charset=UTF-8');
+
+    $content = $response->streamedContent();
+
+    expect($content)->toContain('Crew Count')
+        ->and($content)->toContain('Alpha Crew')
+        ->and($content)->toContain('Dubai Airport');
+});
+
+test('schedules export respects active filters', function () {
+    $user = User::factory()->create();
+    Schedule::factory()->withCrewName('Alpha Crew')->create(['scheduled_date' => '2026-07-10']);
+    Schedule::factory()->withCrewName('Beta Crew')->create(['scheduled_date' => '2026-06-01']);
+
+    $response = $this->actingAs($user)->get(route('schedules.export', [
+        'q' => 'Alpha',
+    ]));
+
+    $response->assertOk();
+
+    $content = $response->streamedContent();
+
+    expect($content)->toContain('Alpha Crew')
+        ->and($content)->not->toContain('Beta Crew');
+});
+
+test('schedules export includes multiple crew members', function () {
+    $user = User::factory()->create();
+    Schedule::factory()->withCrewMembers([
+        ['name' => 'John Smith', 'crew_contact' => '+971501234567'],
+        ['name' => 'Jane Doe', 'crew_contact' => '+971509876543'],
+    ])->create();
+
+    $response = $this->actingAs($user)->get(route('schedules.export'));
+
+    $content = $response->streamedContent();
+
+    expect($content)->toContain('John Smith; Jane Doe')
+        ->and($content)->toContain('+971501234567; +971509876543')
+        ->and($content)->toContain(',2,');
+});

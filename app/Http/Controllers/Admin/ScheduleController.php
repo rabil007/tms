@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Enums\ScheduleStatus;
+use App\Exports\ScheduleCsvExporter;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreScheduleRequest;
 use App\Http\Requests\Admin\UpdateScheduleRequest;
@@ -12,6 +13,7 @@ use App\Models\Schedule;
 use App\Models\ScheduleCrewMember;
 use App\Services\ScheduleAdminNotifier;
 use App\Services\ScheduleUserNotifier;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -19,6 +21,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
 class ScheduleController extends Controller
@@ -56,7 +59,51 @@ class ScheduleController extends Controller
 
         $dir = $request->input('dir', 'desc') === 'asc' ? 'asc' : 'desc';
 
-        $schedules = Schedule::query()
+        $schedules = $this->filteredSchedulesQuery($request, $sort, $dir)
+            ->paginate($request->integer('per_page', 15))
+            ->withQueryString();
+
+        $filters = array_filter(
+            $request->only(['q', 'sort', 'dir', 'per_page', 'project_id', 'date_from', 'date_to', 'status']),
+            fn (mixed $value): bool => $value !== null && $value !== '',
+        );
+
+        return Inertia::render('admin/schedules/index', [
+            'schedules' => $schedules,
+            'filters' => (object) $filters,
+            'projects' => Inertia::defer(fn (): array => $this->projectOptions()),
+            'totalCount' => Inertia::defer(fn (): int => Schedule::query()->count()),
+            'todayCount' => Inertia::defer(fn (): int => Schedule::query()->whereDate('scheduled_date', today())->count()),
+            'pendingCount' => Inertia::defer(fn (): int => Schedule::query()->where('status', ScheduleStatus::Pending)->count()),
+            'todayDate' => today()->toDateString(),
+        ]);
+    }
+
+    /**
+     * Export filtered schedules as an Excel-compatible CSV file.
+     */
+    public function export(Request $request, ScheduleCsvExporter $exporter): StreamedResponse
+    {
+        $sort = in_array($request->input('sort'), self::SORTABLE_COLUMNS, true)
+            ? $request->input('sort')
+            : 'created_at';
+
+        $dir = $request->input('dir', 'desc') === 'asc' ? 'asc' : 'desc';
+
+        $filename = 'schedules-'.now()->format('Y-m-d-His').'.csv';
+
+        return $exporter->download(
+            $this->filteredSchedulesQuery($request, $sort, $dir),
+            $filename,
+        );
+    }
+
+    /**
+     * @return Builder<Schedule>
+     */
+    private function filteredSchedulesQuery(Request $request, string $sort, string $dir): Builder
+    {
+        return Schedule::query()
             ->with(['project', 'createdBy:id,name', 'crewMembers'])
             ->when($request->q, function ($query) use ($request): void {
                 $search = '%'.$request->q.'%';
@@ -106,24 +153,7 @@ class ScheduleController extends Controller
                     );
                 },
                 fn ($query) => $query->orderBy($sort, $dir),
-            )
-            ->paginate($request->integer('per_page', 15))
-            ->withQueryString();
-
-        $filters = array_filter(
-            $request->only(['q', 'sort', 'dir', 'per_page', 'project_id', 'date_from', 'date_to', 'status']),
-            fn (mixed $value): bool => $value !== null && $value !== '',
-        );
-
-        return Inertia::render('admin/schedules/index', [
-            'schedules' => $schedules,
-            'filters' => (object) $filters,
-            'projects' => Inertia::defer(fn (): array => $this->projectOptions()),
-            'totalCount' => Inertia::defer(fn (): int => Schedule::query()->count()),
-            'todayCount' => Inertia::defer(fn (): int => Schedule::query()->whereDate('scheduled_date', today())->count()),
-            'pendingCount' => Inertia::defer(fn (): int => Schedule::query()->where('status', ScheduleStatus::Pending)->count()),
-            'todayDate' => today()->toDateString(),
-        ]);
+            );
     }
 
     /**
