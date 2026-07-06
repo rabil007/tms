@@ -24,6 +24,12 @@ const ROUTES = {
 type Schedule = {
     id: number;
     crew_name: string;
+    crew_members: Array<{
+        id: number;
+        name: string;
+        crew_contact: string;
+        sort_order: number;
+    }>;
     scheduled_date: string;
     crew_contact: string;
     pick_up_location: string;
@@ -103,10 +109,24 @@ export default function SchedulesShow({ schedule }: { schedule: Schedule }) {
                 <GlassCard>
                     <dl className="divide-y divide-border/40 px-5 py-1 sm:px-8">
                         <div className="py-4">
-                            <DetailRow
-                                label="Crew name"
-                                value={schedule.crew_name}
-                            />
+                            <dt className="shrink-0 text-[13px] font-semibold text-muted-foreground">
+                                Crew members
+                            </dt>
+                            <dd className="mt-3 space-y-3">
+                                {schedule.crew_members.map((member) => (
+                                    <div
+                                        key={member.id}
+                                        className="flex flex-col gap-1 rounded-xl border border-border/50 bg-muted/20 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                                    >
+                                        <span className="text-[15px] font-medium text-foreground">
+                                            {member.name}
+                                        </span>
+                                        <span className="font-mono text-[14px] tracking-wide text-muted-foreground">
+                                            {member.crew_contact}
+                                        </span>
+                                    </div>
+                                ))}
+                            </dd>
                         </div>
                         <div className="py-4">
                             <DetailRow
@@ -114,13 +134,6 @@ export default function SchedulesShow({ schedule }: { schedule: Schedule }) {
                                 value={formatScheduleDate(
                                     schedule.scheduled_date,
                                 )}
-                            />
-                        </div>
-                        <div className="py-4">
-                            <DetailRow
-                                label="Crew contact"
-                                value={schedule.crew_contact}
-                                mono
                             />
                         </div>
                         <div className="py-4">

@@ -77,10 +77,14 @@ function validSchedulePayload(?Project $project = null, ?Country $country = null
     $country ??= Country::factory()->create(['iso2' => 'AE', 'dial_code' => '+971']);
 
     return [
-        'crew_name' => 'John Smith',
+        'crew_members' => [
+            [
+                'name' => 'John Smith',
+                'country_id' => $country->id,
+                'crew_phone' => '501234567',
+            ],
+        ],
         'scheduled_date' => '2026-07-15',
-        'country_id' => $country->id,
-        'crew_phone' => '501234567',
         'project_id' => $project->id,
         'pick_up_location' => 'Dubai Airport Terminal 1',
         'drop_off_location' => 'Marina Hotel',

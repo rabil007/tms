@@ -9,11 +9,13 @@ use App\Http\Requests\Admin\UpdateScheduleRequest;
 use App\Models\Country;
 use App\Models\Project;
 use App\Models\Schedule;
+use App\Models\ScheduleCrewMember;
 use App\Services\ScheduleAdminNotifier;
 use App\Services\ScheduleUserNotifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -38,8 +40,6 @@ class ScheduleController extends Controller
      * @var list<string>
      */
     private const SEARCHABLE_COLUMNS = [
-        'crew_name',
-        'crew_contact',
         'pick_up_location',
         'drop_off_location',
         'remarks',
@@ -57,7 +57,7 @@ class ScheduleController extends Controller
         $dir = $request->input('dir', 'desc') === 'asc' ? 'asc' : 'desc';
 
         $schedules = Schedule::query()
-            ->with(['project', 'createdBy:id,name'])
+            ->with(['project', 'createdBy:id,name', 'crewMembers'])
             ->when($request->q, function ($query) use ($request): void {
                 $search = '%'.$request->q.'%';
 
@@ -69,6 +69,11 @@ class ScheduleController extends Controller
                             $query->orWhere($column, 'like', $search);
                         }
                     }
+
+                    $query->orWhereHas('crewMembers', function ($query) use ($search): void {
+                        $query->where('name', 'like', $search)
+                            ->orWhere('crew_contact', 'like', $search);
+                    });
 
                     $query->orWhereHas('project', function ($query) use ($search): void {
                         $query->where('title', 'like', $search);
@@ -88,7 +93,20 @@ class ScheduleController extends Controller
                 in_array($request->input('status'), [ScheduleStatus::Pending->value, ScheduleStatus::Completed->value], true),
                 fn ($query) => $query->where('status', $request->input('status')),
             )
-            ->orderBy($sort, $dir)
+            ->when(
+                $sort === 'crew_name',
+                function ($query) use ($dir): void {
+                    $query->orderBy(
+                        ScheduleCrewMember::query()
+                            ->select('name')
+                            ->whereColumn('schedule_crew_members.schedule_id', 'schedules.id')
+                            ->orderBy('sort_order')
+                            ->limit(1),
+                        $dir,
+                    );
+                },
+                fn ($query) => $query->orderBy($sort, $dir),
+            )
             ->paginate($request->integer('per_page', 15))
             ->withQueryString();
 
@@ -124,14 +142,20 @@ class ScheduleController extends Controller
      */
     public function store(StoreScheduleRequest $request, ScheduleAdminNotifier $notifier): RedirectResponse
     {
-        $schedule = Schedule::query()->create([
-            ...$this->validatedScheduleAttributes($request),
-            'user_id' => $request->user()->id,
-            'created_by_id' => $request->user()->id,
-            'status' => $request->user()->isAdmin()
-                ? ScheduleStatus::Completed
-                : ScheduleStatus::Pending,
-        ]);
+        $schedule = DB::transaction(function () use ($request): Schedule {
+            $schedule = Schedule::query()->create([
+                ...$this->validatedScheduleAttributes($request),
+                'user_id' => $request->user()->id,
+                'created_by_id' => $request->user()->id,
+                'status' => $request->user()->isAdmin()
+                    ? ScheduleStatus::Completed
+                    : ScheduleStatus::Pending,
+            ]);
+
+            $this->syncCrewMembers($request, $schedule);
+
+            return $schedule;
+        });
 
         $this->storeScheduleAttachment($request, $schedule);
 
@@ -147,7 +171,7 @@ class ScheduleController extends Controller
      */
     public function show(Schedule $schedule): Response
     {
-        $schedule->load(['project', 'createdBy:id,name']);
+        $schedule->load(['project', 'createdBy:id,name', 'crewMembers']);
 
         return Inertia::render('admin/schedules/show', [
             'schedule' => $schedule,
@@ -175,7 +199,7 @@ class ScheduleController extends Controller
     {
         $this->ensureUserCanModifySchedule($request, $schedule);
 
-        $schedule->load(['project', 'createdBy:id,name']);
+        $schedule->load(['project', 'createdBy:id,name', 'crewMembers']);
 
         return Inertia::render('admin/schedules/edit', [
             'schedule' => $schedule,
@@ -191,7 +215,10 @@ class ScheduleController extends Controller
     {
         $this->ensureUserCanModifySchedule($request, $schedule);
 
-        $schedule->update($this->validatedScheduleAttributes($request));
+        DB::transaction(function () use ($request, $schedule): void {
+            $schedule->update($this->validatedScheduleAttributes($request));
+            $this->syncCrewMembers($request, $schedule);
+        });
 
         $this->syncScheduleAttachment($request, $schedule);
 
@@ -250,8 +277,25 @@ class ScheduleController extends Controller
     private function validatedScheduleAttributes(StoreScheduleRequest|UpdateScheduleRequest $request): array
     {
         return collect($request->validated())
-            ->except(['attachment', 'remove_attachment'])
+            ->except(['attachment', 'remove_attachment', 'crew_members'])
             ->all();
+    }
+
+    private function syncCrewMembers(StoreScheduleRequest|UpdateScheduleRequest $request, Schedule $schedule): void
+    {
+        $crewMembers = $request->validated('crew_members');
+
+        $schedule->crewMembers()->delete();
+
+        foreach ($crewMembers as $index => $member) {
+            $schedule->crewMembers()->create([
+                'name' => $member['name'],
+                'crew_contact' => $member['crew_contact'],
+                'sort_order' => $index,
+            ]);
+        }
+
+        $schedule->unsetRelation('crewMembers');
     }
 
     private function storeScheduleAttachment(Request $request, Schedule $schedule): void

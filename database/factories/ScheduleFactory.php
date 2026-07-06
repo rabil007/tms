@@ -5,6 +5,7 @@ namespace Database\Factories;
 use App\Enums\ScheduleStatus;
 use App\Models\Project;
 use App\Models\Schedule;
+use App\Models\ScheduleCrewMember;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -21,9 +22,7 @@ class ScheduleFactory extends Factory
     public function definition(): array
     {
         return [
-            'crew_name' => fake()->name(),
             'scheduled_date' => fake()->dateTimeBetween('now', '+30 days')->format('Y-m-d'),
-            'crew_contact' => '+'.fake()->numberBetween(1000000000, 9999999999),
             'project_id' => Project::factory(),
             'pick_up_location' => fake()->streetAddress(),
             'drop_off_location' => fake()->streetAddress(),
@@ -39,6 +38,15 @@ class ScheduleFactory extends Factory
         return $this->afterCreating(function (Schedule $schedule): void {
             if ($schedule->created_by_id === null && $schedule->user_id !== null) {
                 $schedule->forceFill(['created_by_id' => $schedule->user_id])->saveQuietly();
+            }
+
+            if ($schedule->crewMembers()->doesntExist()) {
+                ScheduleCrewMember::query()->create([
+                    'schedule_id' => $schedule->id,
+                    'name' => fake()->name(),
+                    'crew_contact' => '+'.fake()->numberBetween(1000000000, 9999999999),
+                    'sort_order' => 0,
+                ]);
             }
         });
     }
@@ -63,6 +71,32 @@ class ScheduleFactory extends Factory
             'attachment_path' => 'schedules/1/sample.jpg',
             'attachment_name' => 'sample.jpg',
             'attachment_mime' => 'image/jpeg',
+        ]);
+    }
+
+    /**
+     * @param  list<array{name: string, crew_contact: string}>  $members
+     */
+    public function withCrewMembers(array $members): static
+    {
+        return $this->afterCreating(function (Schedule $schedule) use ($members): void {
+            $schedule->crewMembers()->delete();
+
+            foreach ($members as $index => $member) {
+                ScheduleCrewMember::query()->create([
+                    'schedule_id' => $schedule->id,
+                    'name' => $member['name'],
+                    'crew_contact' => $member['crew_contact'],
+                    'sort_order' => $index,
+                ]);
+            }
+        });
+    }
+
+    public function withCrewName(string $name, string $contact = '+971501234567'): static
+    {
+        return $this->withCrewMembers([
+            ['name' => $name, 'crew_contact' => $contact],
         ]);
     }
 }

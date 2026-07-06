@@ -5,6 +5,7 @@ import type { CountryPhoneOption } from '@/components/forms/phone-input';
 import { ModulePageLayout } from '@/components/layout/module-page-layout';
 import type { ProjectOption } from '@/pages/admin/schedules/schedule-form';
 import { ScheduleForm } from '@/pages/admin/schedules/schedule-form';
+import { formatCrewNames } from '@/pages/admin/schedules/schedule-format';
 import { toTimeInputValue } from '@/pages/admin/schedules/schedule-views';
 
 const ROUTES = {
@@ -12,11 +13,18 @@ const ROUTES = {
     update: (id: number) => `/schedules/${id}`,
 } as const;
 
+type ScheduleCrewMember = {
+    id: number;
+    name: string;
+    crew_contact: string;
+    sort_order: number;
+};
+
 type Schedule = {
     id: number;
     crew_name: string;
+    crew_members: ScheduleCrewMember[];
     scheduled_date: string;
-    crew_contact: string;
     project_id: number;
     pick_up_location: string;
     drop_off_location: string;
@@ -40,13 +48,20 @@ export default function SchedulesEdit({
     projects: ProjectOption[];
     countries: CountryPhoneOption[];
 }) {
-    const parsedContact = parsePhoneNumber(schedule.crew_contact, countries);
-
     const { data, setData, put, processing, errors, transform } = useForm({
-        crew_name: schedule.crew_name,
+        crew_members: schedule.crew_members.map((member) => {
+            const parsedContact = parsePhoneNumber(
+                member.crew_contact,
+                countries,
+            );
+
+            return {
+                name: member.name,
+                country_id: parsedContact.countryId,
+                crew_phone: parsedContact.phone,
+            };
+        }),
         scheduled_date: toFormDate(schedule.scheduled_date),
-        country_id: parsedContact.countryId,
-        crew_phone: parsedContact.phone,
         project_id: String(schedule.project_id),
         pick_up_location: schedule.pick_up_location,
         drop_off_location: schedule.drop_off_location,
@@ -70,7 +85,10 @@ export default function SchedulesEdit({
     transform((formData) => ({
         ...formData,
         project_id: Number(formData.project_id),
-        country_id: Number(formData.country_id),
+        crew_members: formData.crew_members.map((member) => ({
+            ...member,
+            country_id: member.country_id ? Number(member.country_id) : '',
+        })),
     }));
 
     const submit = (e: React.FormEvent) => {
@@ -88,7 +106,7 @@ export default function SchedulesEdit({
                 processing={processing}
                 submitLabel="Save Changes"
                 title="Edit Schedule"
-                description={`Update transport details for ${schedule.crew_name}.`}
+                description={`Update transport details for ${formatCrewNames(schedule.crew_members)}.`}
                 cancelHref={ROUTES.index}
                 projects={projects}
                 countries={countries}

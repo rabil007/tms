@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 import {
     canUserModifySchedule,
     formatCreatedAt,
+    formatCrewNamesShort,
     formatPickUpTime,
     formatScheduleDate,
     scheduleStatusLabel,
@@ -23,6 +24,8 @@ import type {
 export {
     canUserModifySchedule,
     formatCreatedAt,
+    formatCrewNames,
+    formatCrewNamesShort,
     formatPickUpTime,
     formatScheduleDate,
     scheduleStatusLabel,
@@ -179,7 +182,7 @@ export function ScheduleListCards({
                         <ScheduleIcon />
                         <div className="min-w-0 flex-1">
                             <p className="truncate font-semibold text-foreground">
-                                {schedule.crew_name}
+                                {formatCrewNamesShort(schedule.crew_members)}
                             </p>
                             <p className="mt-1 text-[13px] text-foreground/70">
                                 {formatScheduleDate(schedule.scheduled_date)} ·{' '}
@@ -267,7 +270,7 @@ export function ScheduleGridCards({
                     />
                     <ScheduleIcon />
                     <p className="mt-3 line-clamp-1 font-semibold text-foreground">
-                        {schedule.crew_name}
+                        {formatCrewNamesShort(schedule.crew_members)}
                     </p>
                     <p className="mt-1 text-[13px] text-foreground/70">
                         {formatScheduleDate(schedule.scheduled_date)} ·{' '}

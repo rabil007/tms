@@ -7,9 +7,10 @@ import {
     formInputClassName,
 } from '@/components/forms/form-page';
 import type { CountryPhoneOption } from '@/components/forms/phone-input';
-import { PhoneInput } from '@/components/forms/phone-input';
 import type { ExistingScheduleAttachment } from '@/components/forms/schedule-attachment-field';
 import { ScheduleAttachmentField } from '@/components/forms/schedule-attachment-field';
+import type { ScheduleCrewMemberFormData } from '@/components/forms/schedule-crew-members-field';
+import { ScheduleCrewMembersField } from '@/components/forms/schedule-crew-members-field';
 import { Input } from '@/components/ui/input';
 import { SearchSelect } from '@/components/ui/search-select';
 import { cn } from '@/lib/utils';
@@ -17,10 +18,8 @@ import { cn } from '@/lib/utils';
 export type ProjectOption = { id: number; title: string };
 
 export type ScheduleFormData = {
-    crew_name: string;
+    crew_members: ScheduleCrewMemberFormData[];
     scheduled_date: string;
-    country_id: string;
-    crew_phone: string;
     project_id: string;
     pick_up_location: string;
     drop_off_location: string;
@@ -31,8 +30,9 @@ export type ScheduleFormData = {
 };
 
 type ScheduleFormErrors = Partial<
-    Record<keyof ScheduleFormData | 'crew_contact', string>
->;
+    Record<keyof ScheduleFormData | 'crew_contact' | 'crew_members', string>
+> &
+    Record<string, string | undefined>;
 
 type ScheduleFormProps = {
     data: ScheduleFormData;
@@ -86,56 +86,14 @@ export function ScheduleForm({
 
             <FormCard>
                 <div className="space-y-6">
-                    <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-                        <FormField
-                            id="crew_name"
-                            label="Crew name"
-                            hint="Full name of the crew member"
-                            error={errors.crew_name}
-                        >
-                            <Input
-                                id="crew_name"
-                                value={data.crew_name}
-                                onChange={(e) =>
-                                    onChange('crew_name', e.target.value)
-                                }
-                                className={formInputClassName(
-                                    !!errors.crew_name,
-                                )}
-                                placeholder="John Smith"
-                                autoComplete="name"
-                                aria-invalid={!!errors.crew_name}
-                                autoFocus
-                            />
-                        </FormField>
-
-                        <FormField
-                            id="crew_phone"
-                            label="Crew contact"
-                            hint="Choose country code and enter the number"
-                            error={
-                                errors.crew_phone ??
-                                errors.crew_contact ??
-                                errors.country_id
-                            }
-                        >
-                            <PhoneInput
-                                countries={countries}
-                                countryId={data.country_id}
-                                phone={data.crew_phone}
-                                onCountryChange={(val) =>
-                                    onChange('country_id', val)
-                                }
-                                onPhoneChange={(val) =>
-                                    onChange('crew_phone', val)
-                                }
-                                countryError={errors.country_id}
-                                phoneError={
-                                    errors.crew_phone ?? errors.crew_contact
-                                }
-                            />
-                        </FormField>
-                    </div>
+                    <ScheduleCrewMembersField
+                        members={data.crew_members}
+                        countries={countries}
+                        errors={errors}
+                        onChange={(members) =>
+                            onChange('crew_members', members)
+                        }
+                    />
 
                     <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
                         <FormField

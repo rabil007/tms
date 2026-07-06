@@ -19,10 +19,14 @@ export default function SchedulesCreate({
     countries: CountryPhoneOption[];
 }) {
     const { data, setData, post, processing, errors, transform } = useForm({
-        crew_name: '',
+        crew_members: [
+            {
+                name: '',
+                country_id: defaultCountryId(countries),
+                crew_phone: '',
+            },
+        ],
         scheduled_date: '',
-        country_id: defaultCountryId(countries),
-        crew_phone: '',
         project_id: '',
         pick_up_location: '',
         drop_off_location: '',
@@ -35,7 +39,10 @@ export default function SchedulesCreate({
     transform((formData) => ({
         ...formData,
         project_id: formData.project_id ? Number(formData.project_id) : '',
-        country_id: formData.country_id ? Number(formData.country_id) : '',
+        crew_members: formData.crew_members.map((member) => ({
+            ...member,
+            country_id: member.country_id ? Number(member.country_id) : '',
+        })),
     }));
 
     const submit = (e: React.FormEvent) => {

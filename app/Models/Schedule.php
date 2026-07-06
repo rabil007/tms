@@ -5,17 +5,17 @@ namespace App\Models;
 use App\Enums\ScheduleStatus;
 use Database\Factories\ScheduleFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 
 /**
  * @property int $id
- * @property string $crew_name
  * @property Carbon $scheduled_date
- * @property string $crew_contact
  * @property int $project_id
  * @property string $pick_up_location
  * @property string $drop_off_location
@@ -29,16 +29,17 @@ use Illuminate\Support\Facades\Storage;
  * @property int|null $created_by_id
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
+ * @property-read string $crew_name
+ * @property-read string $crew_contact
  * @property-read string|null $attachment_url
  * @property-read bool $has_attachment
  * @property-read Project|null $project
  * @property-read User|null $user
  * @property-read User|null $createdBy
+ * @property-read Collection<int, ScheduleCrewMember> $crewMembers
  */
 #[Fillable([
-    'crew_name',
     'scheduled_date',
-    'crew_contact',
     'project_id',
     'pick_up_location',
     'drop_off_location',
@@ -62,6 +63,8 @@ class Schedule extends Model
     protected $appends = [
         'attachment_url',
         'has_attachment',
+        'crew_name',
+        'crew_contact',
     ];
 
     /**
@@ -74,6 +77,28 @@ class Schedule extends Model
             'pick_up_time' => 'datetime:H:i',
             'status' => ScheduleStatus::class,
         ];
+    }
+
+    public function getCrewNameAttribute(): string
+    {
+        return $this->resolveCrewMembers()->pluck('name')->join(', ');
+    }
+
+    public function getCrewContactAttribute(): string
+    {
+        return $this->resolveCrewMembers()->first()?->crew_contact ?? '';
+    }
+
+    /**
+     * @return Collection<int, ScheduleCrewMember>
+     */
+    private function resolveCrewMembers(): Collection
+    {
+        if ($this->relationLoaded('crewMembers')) {
+            return $this->crewMembers;
+        }
+
+        return $this->crewMembers()->orderBy('sort_order')->get();
     }
 
     public function getAttachmentUrlAttribute(): ?string
@@ -115,5 +140,13 @@ class Schedule extends Model
     public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by_id');
+    }
+
+    /**
+     * @return HasMany<ScheduleCrewMember, $this>
+     */
+    public function crewMembers(): HasMany
+    {
+        return $this->hasMany(ScheduleCrewMember::class)->orderBy('sort_order');
     }
 }

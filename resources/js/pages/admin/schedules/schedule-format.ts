@@ -9,9 +9,17 @@ export const SCHEDULE_ROUTES = {
 
 export type ScheduleStatus = 'pending' | 'completed';
 
+export type ScheduleCrewMember = {
+    id: number;
+    name: string;
+    crew_contact: string;
+    sort_order: number;
+};
+
 export type ScheduleRow = {
     id: number;
     crew_name: string;
+    crew_members: ScheduleCrewMember[];
     scheduled_date: string;
     crew_contact: string;
     project_id: number;
@@ -28,6 +36,30 @@ export type ScheduleRow = {
     project?: { id: number; title: string };
     created_by?: { id: number; name: string } | null;
 };
+
+export function formatCrewNames(
+    members: Pick<ScheduleCrewMember, 'name'>[],
+): string {
+    if (members.length === 0) {
+        return '—';
+    }
+
+    return members.map((member) => member.name).join(', ');
+}
+
+export function formatCrewNamesShort(
+    members: Pick<ScheduleCrewMember, 'name'>[],
+): string {
+    if (members.length === 0) {
+        return '—';
+    }
+
+    if (members.length === 1) {
+        return members[0].name;
+    }
+
+    return `${members[0].name} +${members.length - 1}`;
+}
 
 export function scheduleStatusLabel(status: ScheduleStatus): string {
     return status === 'pending' ? 'Pending' : 'Completed';

@@ -176,11 +176,11 @@ class OverviewController extends Controller
     {
         /** @var list<array{id: int, crew_name: string, scheduled_date: string, pick_up_time: string, project: array{title: string}|null}> */
         return Schedule::query()
-            ->with('project:id,title')
+            ->with(['project:id,title', 'crewMembers'])
             ->orderByDesc('scheduled_date')
             ->orderBy('pick_up_time')
             ->limit(10)
-            ->get(['id', 'crew_name', 'scheduled_date', 'pick_up_time', 'project_id'])
+            ->get(['id', 'scheduled_date', 'pick_up_time', 'project_id'])
             ->map(fn (Schedule $schedule): array => [
                 'id' => $schedule->id,
                 'crew_name' => $schedule->crew_name,

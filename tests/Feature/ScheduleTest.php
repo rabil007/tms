@@ -40,6 +40,7 @@ test('authenticated users can visit schedule show page', function () {
         ->assertInertia(fn ($page) => $page
             ->component('admin/schedules/show')
             ->has('schedule.created_at')
+            ->has('schedule.crew_members', 1)
         );
 });
 
@@ -62,15 +63,45 @@ test('authenticated users can store a valid schedule', function () {
         ->assertSessionHasNoErrors()
         ->assertRedirect(route('schedules.index'));
 
+    $schedule = Schedule::query()->whereHas('crewMembers', fn ($query) => $query->where('name', 'John Smith'))->firstOrFail();
+
     $this->assertDatabaseHas('schedules', [
-        'crew_name' => 'John Smith',
-        'crew_contact' => '+971501234567',
+        'id' => $schedule->id,
         'project_id' => $project->id,
         'pick_up_location' => 'Dubai Airport Terminal 1',
         'status' => ScheduleStatus::Pending->value,
         'user_id' => $user->id,
         'created_by_id' => $user->id,
     ]);
+
+    $this->assertDatabaseHas('schedule_crew_members', [
+        'schedule_id' => $schedule->id,
+        'name' => 'John Smith',
+        'crew_contact' => '+971501234567',
+        'sort_order' => 0,
+    ]);
+});
+
+test('authenticated users can store a schedule with multiple crew members', function () {
+    $user = User::factory()->create();
+    $project = Project::factory()->create();
+    $payload = validSchedulePayload($project);
+    $payload['crew_members'][] = [
+        'name' => 'Jane Doe',
+        'country_id' => $payload['crew_members'][0]['country_id'],
+        'crew_phone' => '509876543',
+    ];
+
+    $response = $this->actingAs($user)->post(route('schedules.store'), $payload);
+
+    $response
+        ->assertSessionHasNoErrors()
+        ->assertRedirect(route('schedules.index'));
+
+    $schedule = Schedule::query()->whereHas('crewMembers', fn ($query) => $query->where('name', 'Jane Doe'))->firstOrFail();
+
+    expect($schedule->crewMembers)->toHaveCount(2);
+    expect($schedule->crew_name)->toBe('John Smith, Jane Doe');
 });
 
 test('admin users store schedules as completed', function () {
@@ -84,7 +115,6 @@ test('admin users store schedules as completed', function () {
         ->assertRedirect(route('schedules.index'));
 
     $this->assertDatabaseHas('schedules', [
-        'crew_name' => 'John Smith',
         'status' => ScheduleStatus::Completed->value,
         'user_id' => $admin->id,
         'created_by_id' => $admin->id,
@@ -93,34 +123,31 @@ test('admin users store schedules as completed', function () {
 
 test('regular user updating a completed schedule is forbidden', function () {
     $user = regularUser();
-    $schedule = Schedule::factory()->completed()->create([
+    $schedule = Schedule::factory()->completed()->withCrewName('Jane Doe')->create([
         'user_id' => $user->id,
-        'crew_name' => 'Jane Doe',
     ]);
 
-    $response = $this->actingAs($user)->put(route('schedules.update', $schedule), [
-        ...validSchedulePayload($schedule->project),
-        'crew_name' => 'Jane Smith',
-    ]);
+    $payload = validSchedulePayload($schedule->project);
+    $payload['crew_members'][0]['name'] = 'Jane Smith';
+
+    $response = $this->actingAs($user)->put(route('schedules.update', $schedule), $payload);
 
     $response->assertForbidden();
 
-    expect($schedule->fresh())
-        ->crew_name->toBe('Jane Doe')
-        ->status->toBe(ScheduleStatus::Completed);
+    expect($schedule->fresh()->crew_name)->toBe('Jane Doe')
+        ->and($schedule->fresh()->status)->toBe(ScheduleStatus::Completed);
 });
 
 test('regular user updating a pending schedule keeps status pending', function () {
     $user = regularUser();
-    $schedule = Schedule::factory()->pending()->create([
+    $schedule = Schedule::factory()->pending()->withCrewName('Jane Doe')->create([
         'user_id' => $user->id,
-        'crew_name' => 'Jane Doe',
     ]);
 
-    $response = $this->actingAs($user)->put(route('schedules.update', $schedule), [
-        ...validSchedulePayload($schedule->project),
-        'crew_name' => 'Jane Smith',
-    ]);
+    $payload = validSchedulePayload($schedule->project);
+    $payload['crew_members'][0]['name'] = 'Jane Smith';
+
+    $response = $this->actingAs($user)->put(route('schedules.update', $schedule), $payload);
 
     $response->assertRedirect(route('schedules.index'));
 
@@ -129,12 +156,12 @@ test('regular user updating a pending schedule keeps status pending', function (
 
 test('admin updating a schedule does not change status', function () {
     $admin = adminUser();
-    $schedule = Schedule::factory()->pending()->create(['crew_name' => 'Jane Doe']);
+    $schedule = Schedule::factory()->pending()->withCrewName('Jane Doe')->create();
 
-    $response = $this->actingAs($admin)->put(route('schedules.update', $schedule), [
-        ...validSchedulePayload($schedule->project),
-        'crew_name' => 'Jane Smith',
-    ]);
+    $payload = validSchedulePayload($schedule->project);
+    $payload['crew_members'][0]['name'] = 'Jane Smith';
+
+    $response = $this->actingAs($admin)->put(route('schedules.update', $schedule), $payload);
 
     $response->assertRedirect(route('schedules.index'));
 
@@ -193,8 +220,8 @@ test('schedules index includes pending count', function () {
 
 test('schedules index can filter by pending status', function () {
     $user = User::factory()->create();
-    $pending = Schedule::factory()->pending()->create(['crew_name' => 'Pending Crew']);
-    Schedule::factory()->completed()->create(['crew_name' => 'Completed Crew']);
+    $pending = Schedule::factory()->pending()->withCrewName('Pending Crew')->create();
+    Schedule::factory()->completed()->withCrewName('Completed Crew')->create();
 
     $response = $this->actingAs($user)->get(route('schedules.index', ['status' => 'pending']));
 
@@ -213,10 +240,8 @@ test('store validation fails for missing fields', function () {
 
     $response
         ->assertSessionHasErrors([
-            'crew_name',
+            'crew_members',
             'scheduled_date',
-            'country_id',
-            'crew_phone',
             'project_id',
             'pick_up_location',
             'drop_off_location',
@@ -227,14 +252,13 @@ test('store validation fails for missing fields', function () {
 
 test('store validation fails for invalid phone', function () {
     $user = User::factory()->create();
+    $payload = validSchedulePayload();
+    $payload['crew_members'][0]['crew_phone'] = '12';
 
-    $response = $this->actingAs($user)->from(route('schedules.create'))->post(route('schedules.store'), [
-        ...validSchedulePayload(),
-        'crew_phone' => '12',
-    ]);
+    $response = $this->actingAs($user)->from(route('schedules.create'))->post(route('schedules.store'), $payload);
 
     $response
-        ->assertSessionHasErrors('crew_phone')
+        ->assertSessionHasErrors('crew_members.0.crew_phone')
         ->assertRedirect(route('schedules.create'));
 });
 
@@ -253,19 +277,39 @@ test('store validation fails for invalid project', function () {
 
 test('authenticated users can update a schedule', function () {
     $user = User::factory()->create();
-    $schedule = Schedule::factory()->pending()->create(['crew_name' => 'Jane Doe']);
+    $schedule = Schedule::factory()->pending()->withCrewName('Jane Doe')->create();
 
-    $response = $this->actingAs($user)->put(route('schedules.update', $schedule), [
-        ...validSchedulePayload($schedule->project),
-        'crew_name' => 'Jane Smith',
-    ]);
+    $payload = validSchedulePayload($schedule->project);
+    $payload['crew_members'][0]['name'] = 'Jane Smith';
+
+    $response = $this->actingAs($user)->put(route('schedules.update', $schedule), $payload);
 
     $response
         ->assertSessionHasNoErrors()
         ->assertRedirect(route('schedules.index'));
 
-    expect($schedule->fresh())
-        ->crew_name->toBe('Jane Smith');
+    expect($schedule->fresh()->crew_name)->toBe('Jane Smith');
+});
+
+test('authenticated users can update crew members on a schedule', function () {
+    $user = User::factory()->create();
+    $schedule = Schedule::factory()->pending()->withCrewName('Jane Doe')->create();
+    $payload = validSchedulePayload($schedule->project);
+    $payload['crew_members'][0]['name'] = 'Jane Smith';
+    $payload['crew_members'][] = [
+        'name' => 'Alex Crew',
+        'country_id' => $payload['crew_members'][0]['country_id'],
+        'crew_phone' => '507654321',
+    ];
+
+    $response = $this->actingAs($user)->put(route('schedules.update', $schedule), $payload);
+
+    $response->assertRedirect(route('schedules.index'));
+
+    $schedule->refresh()->load('crewMembers');
+
+    expect($schedule->crewMembers)->toHaveCount(2)
+        ->and($schedule->crew_name)->toBe('Jane Smith, Alex Crew');
 });
 
 test('regular users cannot edit completed schedules', function () {
@@ -279,12 +323,12 @@ test('regular users cannot edit completed schedules', function () {
 
 test('regular users cannot update completed schedules', function () {
     $user = regularUser();
-    $schedule = Schedule::factory()->completed()->create(['crew_name' => 'Jane Doe']);
+    $schedule = Schedule::factory()->completed()->withCrewName('Jane Doe')->create();
 
-    $response = $this->actingAs($user)->put(route('schedules.update', $schedule), [
-        ...validSchedulePayload($schedule->project),
-        'crew_name' => 'Jane Smith',
-    ]);
+    $payload = validSchedulePayload($schedule->project);
+    $payload['crew_members'][0]['name'] = 'Jane Smith';
+
+    $response = $this->actingAs($user)->put(route('schedules.update', $schedule), $payload);
 
     $response->assertForbidden();
 
@@ -323,6 +367,7 @@ test('admins can edit completed schedules', function () {
 test('authenticated users can delete a schedule', function () {
     $user = User::factory()->create();
     $schedule = Schedule::factory()->pending()->create();
+    $crewMemberId = $schedule->crewMembers()->first()->id;
 
     $response = $this->actingAs($user)->delete(route('schedules.destroy', $schedule));
 
@@ -331,11 +376,12 @@ test('authenticated users can delete a schedule', function () {
         ->assertRedirect(route('schedules.index'));
 
     $this->assertDatabaseMissing('schedules', ['id' => $schedule->id]);
+    $this->assertDatabaseMissing('schedule_crew_members', ['id' => $crewMemberId]);
 });
 
 test('schedules index loads without sort query param', function () {
     $user = User::factory()->create();
-    Schedule::factory()->create(['crew_name' => 'Alpha Crew']);
+    Schedule::factory()->withCrewName('Alpha Crew')->create();
 
     $response = $this->actingAs($user)->get(route('schedules.index'));
 
@@ -345,18 +391,17 @@ test('schedules index loads without sort query param', function () {
         ->component('admin/schedules/index')
         ->has('schedules.data', 1)
         ->where('schedules.data.0.crew_name', 'Alpha Crew')
+        ->has('schedules.data.0.crew_members', 1)
         ->has('schedules.data.0.created_at')
         ->has('schedules.data.0.created_by.name'));
 });
 
 test('schedules index defaults to newest created first', function () {
     $user = User::factory()->create();
-    $older = Schedule::factory()->create([
-        'crew_name' => 'Older Crew',
+    $older = Schedule::factory()->withCrewName('Older Crew')->create([
         'created_at' => now()->subDay(),
     ]);
-    $latest = Schedule::factory()->create([
-        'crew_name' => 'Latest Crew',
+    $latest = Schedule::factory()->withCrewName('Latest Crew')->create([
         'created_at' => now(),
     ]);
 
@@ -373,8 +418,8 @@ test('schedules index defaults to newest created first', function () {
 
 test('schedules index search returns matching crew name', function () {
     $user = User::factory()->create();
-    $schedule = Schedule::factory()->create(['crew_name' => 'Alpha Crew']);
-    Schedule::factory()->create(['crew_name' => 'Beta Crew']);
+    $schedule = Schedule::factory()->withCrewName('Alpha Crew')->create();
+    Schedule::factory()->withCrewName('Beta Crew')->create();
 
     $response = $this->actingAs($user)->get(route('schedules.index', ['q' => 'Alpha']));
 
@@ -487,7 +532,7 @@ test('authenticated users can create a schedule with an image attachment', funct
 
     $response->assertRedirect(route('schedules.index'));
 
-    $schedule = Schedule::query()->where('crew_name', 'John Smith')->firstOrFail();
+    $schedule = Schedule::query()->whereHas('crewMembers', fn ($query) => $query->where('name', 'John Smith'))->firstOrFail();
 
     expect($schedule->attachment_path)->not->toBeNull();
     expect($schedule->attachment_name)->toBe('crew-photo.jpg');
@@ -513,7 +558,7 @@ test('authenticated users can create a schedule without an attachment', function
 
     $response->assertRedirect(route('schedules.index'));
 
-    $schedule = Schedule::query()->where('crew_name', 'John Smith')->firstOrFail();
+    $schedule = Schedule::query()->whereHas('crewMembers', fn ($query) => $query->where('name', 'John Smith'))->firstOrFail();
 
     expect($schedule->attachment_path)->toBeNull();
     expect($schedule->has_attachment)->toBeFalse();

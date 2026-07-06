@@ -19,7 +19,7 @@ test('regular user creating a schedule notifies all admin users', function () {
 
     $response->assertRedirect(route('schedules.index'));
 
-    $schedule = Schedule::query()->where('crew_name', 'John Smith')->firstOrFail();
+    $schedule = Schedule::query()->whereHas('crewMembers', fn ($query) => $query->where('name', 'John Smith'))->firstOrFail();
 
     $this->assertDatabaseHas('notifications', [
         'notifiable_type' => $admin->getMorphClass(),
@@ -36,9 +36,9 @@ test('regular user creating a schedule notifies all admin users', function () {
 test('regular user updating a schedule notifies all admin users', function () {
     $admin = adminUser();
     $user = regularUser();
-    $schedule = Schedule::factory()->pending()->create(['crew_name' => 'Jane Crew']);
+    $schedule = Schedule::factory()->pending()->withCrewName('Jane Crew')->create();
     $payload = validSchedulePayload($schedule->project);
-    $payload['crew_name'] = 'Jane Crew';
+    $payload['crew_members'][0]['name'] = 'Jane Crew';
 
     $response = $this->actingAs($user)->put(route('schedules.update', $schedule), $payload);
 

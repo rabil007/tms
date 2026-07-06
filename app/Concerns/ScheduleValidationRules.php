@@ -10,11 +10,12 @@ trait ScheduleValidationRules
     protected function scheduleRules(): array
     {
         return [
-            'crew_name' => ['required', 'string', 'max:255'],
+            'crew_members' => ['required', 'array', 'min:1', 'max:20'],
+            'crew_members.*.name' => ['required', 'string', 'max:255'],
+            'crew_members.*.country_id' => ['required', 'integer', 'exists:countries,id'],
+            'crew_members.*.crew_phone' => ['required', 'string', 'regex:/^\d{6,12}$/'],
+            'crew_members.*.crew_contact' => ['required', 'string', 'max:20', 'regex:/^\+?\d{7,15}$/'],
             'scheduled_date' => ['required', 'date'],
-            'country_id' => ['required', 'integer', 'exists:countries,id'],
-            'crew_phone' => ['required', 'string', 'regex:/^\d{6,12}$/'],
-            'crew_contact' => ['required', 'string', 'max:20', 'regex:/^\+?\d{7,15}$/'],
             'project_id' => ['required', 'integer', 'exists:projects,id'],
             'pick_up_location' => ['required', 'string', 'max:255'],
             'drop_off_location' => ['required', 'string', 'max:255'],

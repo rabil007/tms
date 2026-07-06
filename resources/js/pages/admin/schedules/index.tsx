@@ -34,6 +34,7 @@ import type { ProjectFilterOption } from '@/pages/admin/schedules/schedule-index
 import {
     canUserModifySchedule,
     formatCreatedAt,
+    formatCrewNamesShort,
     formatPickUpTime,
     formatScheduleDate,
     SCHEDULE_ROUTES,
@@ -346,7 +347,7 @@ export default function SchedulesIndex({
                 cell: ({ row }) => (
                     <ScheduleSelectRowCheckbox
                         id={row.original.id}
-                        label={row.original.crew_name}
+                        label={formatCrewNamesShort(row.original.crew_members)}
                     />
                 ),
             },
@@ -380,7 +381,7 @@ export default function SchedulesIndex({
                             <CalendarClock className="size-4" />
                         </div>
                         <span className="font-semibold text-foreground/90">
-                            {row.original.crew_name}
+                            {formatCrewNamesShort(row.original.crew_members)}
                         </span>
                     </div>
                 ),

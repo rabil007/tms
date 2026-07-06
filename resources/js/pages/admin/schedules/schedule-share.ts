@@ -2,11 +2,13 @@ import {
     formatPickUpTime,
     formatScheduleDate,
 } from '@/pages/admin/schedules/schedule-format';
+import type { ScheduleCrewMember } from '@/pages/admin/schedules/schedule-format';
 import type { ScheduleRow } from '@/pages/admin/schedules/schedule-format';
 
 export type ScheduleShareData = Pick<
     ScheduleRow,
     | 'crew_name'
+    | 'crew_members'
     | 'scheduled_date'
     | 'crew_contact'
     | 'pick_up_location'
@@ -28,6 +30,30 @@ function label(text: string, markdown: boolean): string {
     return markdown ? `*${text}:*` : `${text}:`;
 }
 
+function formatCrewLines(
+    members: Pick<ScheduleCrewMember, 'name' | 'crew_contact'>[],
+    markdown: boolean,
+): string[] {
+    if (members.length === 0) {
+        return [`${label('Crew', markdown)} —`];
+    }
+
+    if (members.length === 1) {
+        return [
+            `${label('Crew', markdown)} ${members[0].name}`,
+            `${label('Contact', markdown)} ${members[0].crew_contact}`,
+        ];
+    }
+
+    return [
+        label('Crew', markdown),
+        ...members.map(
+            (member) =>
+                `• ${member.name} · ${member.crew_contact}`,
+        ),
+    ];
+}
+
 export function formatScheduleShareMessage(
     schedule: ScheduleShareData,
     options: FormatOptions = {},
@@ -40,11 +66,10 @@ export function formatScheduleShareMessage(
     const lines = [
         heading,
         '',
-        `${label('Crew', markdown)} ${schedule.crew_name}`,
+        ...formatCrewLines(schedule.crew_members, markdown),
         `${label('Date', markdown)} ${formatScheduleDate(schedule.scheduled_date)}`,
         `${label('Time', markdown)} ${formatPickUpTime(schedule.pick_up_time)}`,
         `${label('Project', markdown)} ${schedule.project?.title ?? '—'}`,
-        `${label('Contact', markdown)} ${schedule.crew_contact}`,
         '',
         `${label('Pick up', markdown)} ${schedule.pick_up_location}`,
         `${label('Drop off', markdown)} ${schedule.drop_off_location}`,
