@@ -67,7 +67,7 @@ jobs:
           chmod 600 ~/.ssh/config
 
       - name: Setup Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v6.4.0
         with:
           node-version: 20
           cache: npm
